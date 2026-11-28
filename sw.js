@@ -1,9 +1,9 @@
 // Offline support: the app shell is cached on first visit, so the trainer
 // works on a layover without a network. Bump VERSION on every release.
-const VERSION = '737-ready-v1';
+const VERSION = '737-ready-v2';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'styles/main.css', 'assets/icon.svg',
-  'src/app.js', 'src/core/check.js', 'src/core/rng.js', 'src/core/session.js', 'src/core/srs.js', 'src/core/store.js',
+  'src/app.js', 'src/core/check.js', 'src/core/drill.js', 'src/ui/cockpit.js', 'src/content/cockpit.js', 'src/core/rng.js', 'src/core/session.js', 'src/core/srs.js', 'src/core/store.js',
   'src/ui/cards.js', 'src/ui/dom.js', 'src/ui/pfd.js', 'src/ui/views.js',
   'src/content/index.js', 'src/content/limits.js', 'src/content/memory.js', 'src/content/scenarios.js', 'src/content/sources.js'
 ];

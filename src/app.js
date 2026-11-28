@@ -6,6 +6,7 @@ import {
   homeView, studyView, decksView, deckView, scenariosView, scenarioView,
   examView, progressView, aboutView, notFound
 } from './ui/views.js';
+import { cockpitIndexView, cockpitDrillView } from './ui/cockpit.js';
 
 const store = createStore();
 const main = document.getElementById('main');
@@ -17,6 +18,7 @@ const routes = {
   deck: [deckView, 'decks'],
   scenarios: [scenariosView, 'scenarios'],
   scenario: [scenarioView, 'scenarios'],
+  cockpit: [(main, ctx) => (ctx.params[0] ? cockpitDrillView : cockpitIndexView)(main, ctx), 'cockpit'],
   exam: [examView, 'exam'],
   progress: [progressView, 'progress'],
   about: [aboutView, 'home']
@@ -44,7 +46,7 @@ function titleFor(name) {
   const t = {
     '': '737 Ready · тренажёр пилота Boeing 737', study: 'Занятие · 737 Ready', decks: 'Карточки · 737 Ready',
     deck: 'Колода · 737 Ready', scenarios: 'Сценарии · 737 Ready', scenario: 'Сценарий · 737 Ready',
-    exam: 'Пробная проверка · 737 Ready', progress: 'Прогресс · 737 Ready', about: 'Источники · 737 Ready'
+    exam: 'Пробная проверка · 737 Ready', cockpit: 'Кабина · 737 Ready', progress: 'Прогресс · 737 Ready', about: 'Источники · 737 Ready'
   };
   return t[name] || '737 Ready';
 }

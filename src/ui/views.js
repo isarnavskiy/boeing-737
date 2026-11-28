@@ -84,6 +84,8 @@ export function homeView(main, { store }) {
 
     <h2 style="margin-top:28px">Разделы</h2>
     <div class="grid">
+      ${tile('#/cockpit', icons.cockpit, 'Кабина', 'Memory items руками на органах управления 737: ручки пожара, РУД, стоп-краны, STAB TRIM CUTOUT, наддув.', null,
+        `<span>9 упражнений</span><span>интерактивно</span>`)}
       ${deckTile('limits')}
       ${deckTile('memory')}
       ${deckTile('maneuvers')}
@@ -218,7 +220,7 @@ export function deckView(main, { store, params }) {
     } else {
       body = `<div class="list" style="margin-top:16px">${cards.map(c => `
         <a class="list-item" href="#/study/one:${c.id}"><span class="dot l${level(store.card(c.id))}"></span>
-          <span class="li-main"><span class="mono" style="font-size:14px">${esc(c.title)}</span><div class="li-sub">${esc(c.ru)} · ${c.steps.length} ${plural(c.steps.length, 'шаг', 'шага', 'шагов')}</div></span></a>`).join('')}</div>
+          <span class="li-main"><span class="mono" style="font-size:14px">${esc(c.title)}</span><div class="li-sub">${esc(c.ru)} · ${c.steps.length} ${plural(c.steps.length, 'шаг', 'шага', 'шагов')}</div></span>${c.deck === 'memory' ? `<span class="chip chip-cyan" data-cockpit="${c.id}">в кабине →</span>` : ''}</a>`).join('')}</div>
         ${reveal ? cards.map(qrhHtml).join('') : ''}`;
     }
     main.innerHTML = `
@@ -233,6 +235,7 @@ export function deckView(main, { store, params }) {
       </div>
       ${body}${disclaimer()}`;
     $('[data-act=reveal]', main).addEventListener('click', () => { reveal = !reveal; draw(); });
+    $$('[data-cockpit]', main).forEach(ch => ch.addEventListener('click', e => { e.preventDefault(); location.hash = `#/cockpit/${ch.dataset.cockpit}`; }));
   };
   draw();
   setKeys({});
