@@ -55,7 +55,7 @@ test('home renders readiness, decks and no console errors', async () => {
   const { page, context, errors } = await open();
   await page.getByRole('heading', { level: 1 }).waitFor();
   assert.match(await page.locator('.readiness').getAttribute('aria-label'), /Готовность к проверке 0 процентов/);
-  assert.equal(await page.locator('.tile').count(), 5);
+  assert.equal(await page.locator('.tile').count(), 6);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -181,5 +181,50 @@ test('progress survives a reload and can be exported', async () => {
   await page.getByRole('heading', { name: 'Прогресс' }).waitFor();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Сохранить прогресс' }).click()]);
   assert.match(download.suggestedFilename(), /^737-ready-progress-.*\.json$/);
+  await context.close();
+});
+
+async function operate(page, ctl, choice) {
+  // Two-position controls switch on a tap; others open a position picker.
+  await page.click(`[data-ctl=${ctl}]`);
+  if (choice && await page.locator('.picker').count()) await page.locator('.picker button', { hasText: choice }).click();
+}
+
+test('cockpit drill: engine fire performed on the controls, recorded as a review', async () => {
+  const { page, context, errors } = await open('#/cockpit/m-eng-fire');
+  await page.locator('.ckp').waitFor();
+  assert.equal(await page.locator('[data-ctl=fire1].lit').count(), 1, 'ENG 1 fire handle is lit');
+  await operate(page, 'atDisc');
+  await operate(page, 'thr1', 'IDLE');
+  await operate(page, 'start1', 'CUTOFF');
+  await operate(page, 'fire1', 'Вытянуть');
+  await page.locator('.drill-feed').getByText('Ручка ENG 1 продолжает гореть.').waitFor();
+  await operate(page, 'fire1', 'Повернуть');
+  await page.locator('.verdict').getByText('Выполнено без ошибок').waitFor();
+  assert.equal(await page.locator('[data-ctl=fire1].lit').count(), 0, 'fire is out');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('b737-ready.v1')));
+  assert.equal(saved.cards['m-eng-fire'].reps, 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('cockpit drill: pulling the good engine is flagged as a dangerous mistake', async () => {
+  const { page, context } = await open('#/cockpit/m-eng-fire');
+  await operate(page, 'atDisc');
+  await operate(page, 'start2', 'CUTOFF');
+  await page.locator('.feed-wrong.severe').waitFor();
+  assert.match(await page.locator('.feed-wrong.severe').innerText(), /исправен/);
+  assert.match(await page.locator('[data-ctl=start2]').getAttribute('aria-label'), /Положение: IDLE/);
+  await context.close();
+});
+
+test('cockpit explore: touching a control explains it and fits a phone', async () => {
+  const { page, context, errors } = await open('#/cockpit', { width: 375, height: 800 });
+  await operate(page, 'paxOxy', 'ON');
+  assert.match(await page.locator('[data-ctl=paxOxy]').getAttribute('aria-label'), /Положение: ON/);
+  assert.match(await page.locator('.ckp-side-info').innerText(), /Кислород пассажирам/);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(overflow <= 0, `cockpit overflows by ${overflow}px`);
+  assert.deepEqual(errors, []);
   await context.close();
 });
