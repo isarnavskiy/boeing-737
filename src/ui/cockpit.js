@@ -1,7 +1,8 @@
-// The interactive 737 flight deck: overhead, glareshield with MCP, main
-// panel displays, pedestal and the captain's side console. Two modes:
-// explore (touch any control to learn what it does) and drill (perform a
-// memory item on the real controls, in order, against the clock).
+// The interactive 737 flight deck, in two views: real photographs with
+// marked zones (ui/photo.js) and a diagram of the controls drawn below.
+// Two modes in either view: explore (touch a zone or control to learn what
+// it does) and drill (perform a memory item on the controls, in order,
+// against the clock).
 
 import { esc, $, $$, setKeys, announce } from './dom.js';
 import { pfdSvg, engineSvg } from './pfd.js';
@@ -10,6 +11,8 @@ import { CONTROLS, LIGHTS, DRILLS, drillById } from '../content/cockpit.js';
 import { createDrill, initialState, nextPositions } from '../core/drill.js';
 import { cardById } from '../content/index.js';
 import { GRADE, level } from '../core/srs.js';
+import { photoHtml, bindPhoto, cropHtml, creditHtml } from './photo.js';
+import { PHOTOS, SPOTS, spotById, spotOf } from '../content/photos.js';
 
 const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
 
@@ -144,30 +147,41 @@ function closePicker() {
   picker?.remove();
   picker = null;
 }
-function openPicker(btn, id, options, onPick) {
-  closePicker();
+
+function actionLabel(id, to) {
   const def = CONTROLS[id];
-  const label = to => {
-    if (def.type === 'fire') return to === 'PULLED' ? 'Вытянуть' : to === 'ROTATED' ? 'Повернуть до упора, держать 1 с' : 'Вернуть';
-    if (def.momentary) return `Держать ${to}`;
-    if (def.type === 'button' && !def.latch) return 'Нажать';
-    if (id === 'column' || id === 'trimWheel') return 'Держать';
-    return to;
-  };
+  if (def.type === 'fire') return to === 'PULLED' ? 'Вытянуть' : to === 'ROTATED' ? 'Повернуть до упора, держать 1 с' : 'Вернуть';
+  if (def.momentary) return `Держать ${to}`;
+  if (def.type === 'button' && !def.latch) return 'Нажать';
+  if (id === 'column' || id === 'trimWheel') return 'Держать';
+  return to;
+}
+
+/** items: [{ label, run }]. Returns number-key bindings for the items. */
+function openPicker(btn, title, items) {
+  closePicker();
   picker = document.createElement('div');
   picker.className = 'picker';
   picker.setAttribute('role', 'menu');
-  picker.innerHTML = `<div class="picker-title">${esc(def.label)}</div>${options.map((o, i) => `<button role="menuitem" data-to="${esc(o)}"><span class="kbd">${i + 1}</span>${esc(label(o))}</button>`).join('')}`;
+  picker.innerHTML = `<div class="picker-title">${esc(title)}</div>${items.map((it, i) => `<button role="menuitem" data-i="${i}"><span class="kbd">${i + 1}</span><span>${esc(it.label)}</span></button>`).join('')}`;
   document.body.appendChild(picker);
   const r = btn.getBoundingClientRect();
   const pw = picker.offsetWidth;
   const left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), window.innerWidth - pw - 8);
-  const top = r.bottom + 6 + picker.offsetHeight > window.innerHeight ? r.top - picker.offsetHeight - 6 : r.bottom + 6;
+  const top = r.bottom + 6 + picker.offsetHeight > window.innerHeight ? Math.max(8, r.top - picker.offsetHeight - 6) : r.bottom + 6;
   picker.style.left = `${left + window.scrollX}px`;
   picker.style.top = `${top + window.scrollY}px`;
-  $$('button', picker).forEach(b => b.addEventListener('click', () => { const to = b.dataset.to; closePicker(); onPick(to); }));
+  picker.addEventListener('click', e => e.stopPropagation());
+  $$('button', picker).forEach(b => b.addEventListener('click', () => { const it = items[b.dataset.i]; closePicker(); it.run(); }));
   $('button', picker).focus();
-  return Object.fromEntries(options.map((o, i) => [String(i + 1), () => { closePicker(); onPick(o); }]));
+  return Object.fromEntries(items.slice(0, 9).map((it, i) => [String(i + 1), () => { closePicker(); it.run(); }]));
+}
+
+/** Picker items for one or several controls at their current positions. */
+function actionItems(ids, state, onAct) {
+  const many = ids.length > 1;
+  return ids.flatMap(id => nextPositions(CONTROLS[id], state[id])
+    .map(to => ({ label: many ? `${CONTROLS[id].label} · ${actionLabel(id, to)}` : actionLabel(id, to), run: () => onAct(id, to) })));
 }
 
 function wireControls(root, ctx, onAct, onInfo) {
@@ -177,36 +191,105 @@ function wireControls(root, ctx, onAct, onInfo) {
     const def = CONTROLS[id];
     onInfo?.(id);
     const options = nextPositions(def, ctx.state[id]);
-    if (options.length === 1 && !(def.type === 'fire')) { onAct(id, options[0]); return; }
-    const keys = openPicker(btn, id, options, to => onAct(id, to));
-    ctx.pushKeys(keys);
+    if (options.length === 1 && def.type !== 'fire') { onAct(id, options[0]); return; }
+    ctx.pushKeys(openPicker(btn, def.label, actionItems([id], ctx.state, onAct)));
   }));
+}
+
+/* ── Photo or diagram: the pilot's choice, kept on this device ────── */
+const VIEW_KEY = 'b737-ready.cockpit-view';
+function savedView() {
+  try { return localStorage.getItem(VIEW_KEY) === 'scheme' ? 'scheme' : 'photo'; } catch { return 'photo'; }
+}
+function saveView(v) {
+  try { localStorage.setItem(VIEW_KEY, v); } catch { /* private mode: the choice lasts for this screen */ }
+}
+function viewSwitch(view) {
+  return `<div class="seg ckp-view-switch" role="group" aria-label="Вид кабины">
+    <button type="button" data-view="photo" aria-pressed="${view === 'photo'}">Фото кабины</button>
+    <button type="button" data-view="scheme" aria-pressed="${view === 'scheme'}">Схема</button></div>`;
+}
+
+const expected = st => st.all || st.any || [{ ctl: st.ctl, to: st.to }];
+/** Drills whose steps use any of these controls. */
+function drillsUsing(ids) {
+  return DRILLS.filter(d => d.steps.some(st => expected(st).some(e => ids.includes(e.ctl))));
+}
+
+const LIGHT_NAMES = { fireWarn: 'FIRE WARN', masterCaution: 'MASTER CAUTION', fire1: 'ENG 1 FIRE', fire2: 'ENG 2 FIRE', fireApu: 'APU FIRE' };
+const lightName = l => LIGHTS[l]?.label || LIGHT_NAMES[l] || l;
+const lightColor = l => LIGHTS[l]?.color || (l === 'masterCaution' ? 'amber' : 'red');
+
+function spotInfoHtml(id, state) {
+  const s = spotById(id);
+  if (!s) return '';
+  const drills = drillsUsing(s.controls);
+  return `<div class="eyebrow">${esc(s.photo ? PHOTOS[s.photo].label : 'Вне кадра')}</div>
+    <h3 class="mono" style="margin-bottom:2px">${esc(s.code)}</h3>
+    <p style="margin-top:0">${esc(s.title)}</p>
+    ${cropHtml(s)}
+    <p class="muted">${esc(s.text)}</p>
+    ${s.controls.length ? `<div class="spot-ctls">${s.controls.map(c => `<div><span class="mono">${esc(CONTROLS[c].label)}</span> <span class="muted">— ${esc(CONTROLS[c].ru)}</span><div class="row">${CONTROLS[c].positions.filter(p => p !== '—').map(p => `<span class="chip ${state[c] === p ? 'chip-cyan' : ''}">${esc(p)}</span>`).join('')}</div></div>`).join('')}</div>` : ''}
+    ${drills.length ? `<div class="eyebrow" style="margin-top:14px">Memory items здесь</div><div class="row">${drills.map(d => `<a class="chip chip-cyan" href="#/cockpit/${d.id}">${esc(d.title)}</a>`).join('')}</div>` : ''}`;
 }
 
 /* ── Index: explore + choose a drill ──────────────────────────────── */
 export function cockpitIndexView(main, { store }) {
   main.classList.add('wide');
   const ctx = { state: initialState(CONTROLS), lights: new Set(), display: { phase: 'CRUISE', ias: 262, alt: 35000, vs: 0, pitch: 2, n1: [86, 86], egt: [790, 791], fma: ['SPD', 'LNAV', 'VNAV PTH'] }, valveClosed: false };
+  let view = savedView();
   let info = null;
+  let deck = 'front', zoom = 1, spot = 'fire';
 
-  const draw = () => {
+  const drillsHtml = () => `<h2 style="margin-top:28px">Memory items в кабине</h2>
+    <p class="muted">Найдите органы управления в кабине и выполните шаги по порядку. Подсказка показывает, где нужный орган.</p>
+    <div class="grid">${DRILLS.map(d => {
+      const lv = level(store.card(d.id));
+      return `<a class="panel tile" href="#/cockpit/${d.id}">
+        <div class="tile-head"><span class="dot l${lv}"></span><h3 style="margin:0" class="mono">${esc(d.title)}</h3></div>
+        <p>${esc(d.ru)}</p>
+        <div class="tile-foot"><span>${d.steps.length} ${d.steps.length === 1 ? 'шаг' : d.steps.length < 5 ? 'шага' : 'шагов'}</span><span>${lv ? 'изучается' : 'новое'}</span></div></a>`;
+    }).join('')}</div>`;
+
+  const draw = (centre) => {
     main.innerHTML = `
       <div class="eyebrow">737-800 · интерактивная кабина</div>
       <h1>Кабина</h1>
-      <p class="lead">Выполняйте memory items руками на настоящих органах управления: ручки пожара, РУД, стоп-краны, STAB TRIM CUTOUT, наддув. Ниже кабину можно осмотреть: нажмите на любой переключатель.</p>
-      <h2 style="margin-top:20px">Memory items в кабине</h2>
-      <div class="grid">${DRILLS.map(d => {
-        const lv = level(store.card(d.id));
-        return `<a class="panel tile" href="#/cockpit/${d.id}">
-          <div class="tile-head"><span class="dot l${lv}"></span><h3 style="margin:0" class="mono">${esc(d.title)}</h3></div>
-          <p>${esc(d.ru)}</p>
-          <div class="tile-foot"><span>${d.steps.length} ${d.steps.length === 1 ? 'шаг' : d.steps.length < 5 ? 'шага' : 'шагов'}</span><span>${lv ? 'изучается' : 'новое'}</span></div></a>`;
-      }).join('')}</div>
-      <h2 style="margin-top:28px">Осмотр кабины</h2>
+      <p class="lead">${view === 'photo'
+        ? 'Настоящая кабина 737 на двух снимках. Нажмите на отмеченную зону: увидите её крупно, что там находится и какие memory items выполняются её органами.'
+        : 'Схема кабины с органами, которых касаются memory items. Нажмите на переключатель: он сдвинется, а справа появится, что он делает.'}</p>
+      ${viewSwitch(view)}
+      ${view === 'photo' ? `
+      <div class="ckp-layout ph-layout">
+        <div data-slot="photo">${photoHtml({ deck, zoom, mode: 'explore', selected: spot })}</div>
+        <aside class="panel ckp-side-info" aria-live="polite">${spotInfoHtml(spot, ctx.state)}</aside>
+      </div>` : `
       <div class="ckp-layout">
         <div class="ckp-wrap" data-slot="ckp">${cockpitHtml(ctx)}</div>
         <aside class="panel ckp-side-info" aria-live="polite">${infoHtml(info, ctx)}</aside>
-      </div>`;
+      </div>`}
+      ${drillsHtml()}`;
+    $$('[data-view]', main).forEach(b => b.addEventListener('click', () => { view = b.dataset.view; saveView(view); draw(); }));
+    if (view === 'photo') {
+      const ph = bindPhoto($('[data-slot=photo]', main), {
+        zoom,
+        onDeck: d => { if (d !== deck) { deck = d; zoom = 1; spot = SPOTS.find(s => s.photo === d && s.controls.length).id; draw(); } },
+        onZoom: (zz, c) => { zoom = zz; draw(c); },
+        onSpot: id => {
+          spot = id;
+          $$('[data-spot]', main).forEach(b => {
+            b.classList.toggle('sel', b.dataset.spot === id && b.classList.contains('ph-spot'));
+            b.classList.toggle('chip-cyan', b.dataset.spot === id && b.classList.contains('ph-off'));
+            if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', String(b.dataset.spot === id));
+          });
+          const side = $('.ckp-side-info', main);
+          side.innerHTML = spotInfoHtml(id, ctx.state);
+          if (window.matchMedia('(max-width: 1100px)').matches) side.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      });
+      if (centre) ph.centre(centre.cx, centre.cy);
+      return;
+    }
     wireControls($('[data-slot=ckp]', main), ctx, (id, to) => {
       const def = CONTROLS[id];
       if (def.momentary) { if (id === 'outflow') ctx.valveClosed = to === 'CLOSE'; }
@@ -225,13 +308,15 @@ export function cockpitIndexView(main, { store }) {
 }
 
 function infoHtml(id, ctx) {
-  if (!id) return `<div class="eyebrow">Подсказка</div><p class="muted">Нажмите на переключатель, ручку или кнопку в кабине: здесь появится, что он делает и какие у него положения.</p>`;
+  if (!id) return `<div class="eyebrow">Подсказка</div><p class="muted">Нажмите на переключатель, ручку или кнопку в кабине: здесь появится, что он делает, какие у него положения и где он в настоящей кабине.</p>`;
   const def = CONTROLS[id];
+  const s = spotOf(id);
   return `<div class="eyebrow">${esc(def.panel === 'overhead' ? 'Верхняя панель' : def.panel === 'glare' ? 'Козырёк / MCP' : def.panel === 'main' ? 'Приборная доска' : def.panel === 'pedestal' ? 'Центральный пульт' : 'Боковая консоль')}</div>
     <h3 class="mono">${esc(def.label)}</h3>
     <p>${esc(def.ru)}</p>
     <p class="muted">${esc(def.info)}</p>
-    <div class="row">${def.positions.filter(p => p !== '—').map(p => `<span class="chip ${ctx.state[id] === p ? 'chip-cyan' : ''}">${esc(p)}</span>`).join('')}</div>`;
+    <div class="row">${def.positions.filter(p => p !== '—').map(p => `<span class="chip ${ctx.state[id] === p ? 'chip-cyan' : ''}">${esc(p)}</span>`).join('')}</div>
+    ${s?.photo ? `<div class="eyebrow" style="margin-top:14px">В настоящей кабине</div>${cropHtml(s)}${creditHtml(s.photo)}` : s ? `<div class="eyebrow" style="margin-top:14px">В настоящей кабине</div><p class="muted">${esc(s.text)}</p>` : ''}`;
 }
 
 /* ── Drill ────────────────────────────────────────────────────────── */
@@ -241,59 +326,115 @@ export function cockpitDrillView(main, { store, params }) {
   main.classList.add('wide');
   const card = cardById(drill.id);
   let engine = createDrill(drill, CONTROLS);
+  let view = savedView();
+  let deck = 'front', zoom = 1, centreOn = null;
   let started = 0;
   let feed = [];
-  let flash = null, okFlash = null;
+  let flash = null, okFlash = null, hinted = null;
   let valveClosed = false;
   let recorded = false;
   const ctx = { pushKeys: keys => setKeys({ ...baseKeys(), ...keys }) };
 
   const baseKeys = () => ({ Escape: closePicker, h: hint });
+  const where = id => (view === 'photo' ? spotOf(id)?.id : id);
 
   function hint() {
+    const st = engine.step();
     const say = engine.hint();
-    if (say) { feed.unshift({ kind: 'hint', text: `Подсказка: ${say}` }); draw(); }
+    if (!say) return;
+    feed.unshift({ kind: 'hint', text: `Подсказка: ${say}` });
+    // On the photo the hint also shows where the control is.
+    const todo = expected(st).find(e => !engine.partial.has(`${e.ctl}:${e.to}`));
+    const s = todo && spotOf(todo.ctl);
+    hinted = null;
+    if (view === 'photo' && s) {
+      hinted = s.id;
+      if (s.photo && s.photo !== deck) { deck = s.photo; zoom = 1; }
+      if (s.photo && zoom > 1) centreOn = { cx: s.x / 100, cy: s.y / 100 };
+    }
+    draw();
   }
 
   function act(id, to) {
     if (!started) started = Date.now();
     const res = engine.act(id, to);
-    flash = okFlash = null;
-    if (res.kind === 'wrong' || res.kind === 'blocked') flash = id;
-    if (res.kind === 'step' || res.kind === 'partial') okFlash = id;
+    flash = okFlash = hinted = null;
+    if (res.kind === 'wrong' || res.kind === 'blocked') flash = where(id);
+    if (res.kind === 'step' || res.kind === 'partial') okFlash = where(id);
     if (id === 'outflow' && to === 'CLOSE' && (res.kind === 'step')) valveClosed = true;
     feed.unshift({ kind: res.kind, text: res.text, severe: res.severe });
     for (const e of res.events || []) feed.unshift({ kind: 'event', text: e });
     announce([res.text, ...(res.events || [])].join('. '));
     draw();
     if (engine.done) finish();
-    else main.querySelector(`[data-ctl="${id}"]`)?.focus();
+    else main.querySelector(view === 'photo' ? `[data-spot="${where(id)}"]` : `[data-ctl="${id}"]`)?.focus({ preventScroll: true });
+  }
+
+  function onSpot(id, btn) {
+    const s = spotById(id);
+    if (!s.controls.length) {
+      feed.unshift({ kind: 'neutral', text: `${s.code}: ${s.title.toLowerCase()}. Здесь нет органов для этого memory item.` });
+      flash = okFlash = null;
+      draw();
+      return;
+    }
+    if (engine.done) return;
+    const items = actionItems(s.controls, engine.state, act);
+    ctx.pushKeys(openPicker(btn, s.controls.length > 1 ? s.code : CONTROLS[s.controls[0]].label, items));
+  }
+
+  function sideHtml() {
+    const doneSteps = drill.steps.slice(0, engine.index);
+    const lit = [...engine.lights];
+    return `
+      <div class="eyebrow">Memory item · ${view === 'photo' ? 'найдите в кабине и выполните' : 'выполните в кабине'}</div>
+      <h2 class="qrh-title">${esc(drill.title)}</h2>
+      <div class="brief">${esc(drill.brief)}</div>
+      ${drill.aural && !engine.done ? `<div class="aural">${SPEAKER}<span>«${esc(drill.aural)}»</span></div>` : ''}
+      ${view === 'photo' ? `
+        ${lit.length ? `<div class="row ph-lights">${lit.map(l => `<span class="annun annun-${lightColor(l)} on">${esc(lightName(l))}</span>`).join('')}</div>` : ''}
+        <div class="ph-instr">${pfdSvg(engine.display)}${engineSvg(engine.display)}</div>` : ''}
+      <div class="drill-done" data-slot="result"></div>
+      <ol class="drill-log">${doneSteps.map(s => `<li>${esc(s.say)}</li>`).join('')}${engine.done ? '' : `<li class="next">…</li>`}</ol>
+      <div class="drill-feed">${feed.slice(0, 4).map(f => `<div class="feed feed-${f.kind}${f.severe ? ' severe' : ''}">${esc(f.text)}</div>`).join('')}</div>
+      ${engine.done ? '' : `<div class="actions"><button class="btn btn-ghost" data-act="hint">Подсказка <span class="kbd">H</span></button><button class="btn btn-ghost" data-act="restart">Сначала</button></div>`}
+      <p class="muted" style="font-size:13px;margin-top:10px">Ошибок: ${engine.errors}${engine.hints ? ` · подсказок: ${engine.hints}` : ''}</p>`;
   }
 
   function draw() {
+    const prev = $('.ph-view', main);
+    const scroll = prev && centreOn == null ? [prev.scrollLeft, prev.scrollTop] : null;
     const c = { state: engine.state, lights: engine.lights, display: engine.display, valveClosed, flash, ok: okFlash, pushKeys: ctx.pushKeys };
-    const doneSteps = drill.steps.slice(0, engine.index);
+    const last = feed[0];
     main.innerHTML = `
       <div class="session-head">
         <a class="btn btn-ghost" href="#/cockpit" aria-label="К кабине">✕</a>
         <div class="bar"><i style="width:${(engine.index / drill.steps.length) * 100}%"></i></div>
         <span class="count">${engine.index} / ${drill.steps.length}</span>
       </div>
-      <div class="ckp-layout">
-        <div class="ckp-wrap" data-slot="ckp">${cockpitHtml(c)}</div>
-        <aside class="panel ckp-side-info">
-          <div class="eyebrow">Memory item · выполните в кабине</div>
-          <h2 class="qrh-title">${esc(drill.title)}</h2>
-          <div class="brief">${esc(drill.brief)}</div>
-          ${drill.aural && !engine.done ? `<div class="aural">${SPEAKER}<span>«${esc(drill.aural)}»</span></div>` : ''}
-          <div class="drill-done" data-slot="result"></div>
-          <ol class="drill-log">${doneSteps.map(s => `<li>${esc(s.say)}</li>`).join('')}${engine.done ? '' : `<li class="next">…</li>`}</ol>
-          <div class="drill-feed">${feed.slice(0, 4).map(f => `<div class="feed feed-${f.kind}${f.severe ? ' severe' : ''}">${esc(f.text)}</div>`).join('')}</div>
-          ${engine.done ? '' : `<div class="actions"><button class="btn btn-ghost" data-act="hint">Подсказка <span class="kbd">H</span></button><button class="btn btn-ghost" data-act="restart">Сначала</button></div>`}
-          <p class="muted" style="font-size:13px;margin-top:10px">Ошибок: ${engine.errors}${engine.hints ? ` · подсказок: ${engine.hints}` : ''}</p>
-        </aside>
+      ${viewSwitch(view)}
+      <div class="ckp-layout${view === 'photo' ? ' ph-drill' : ''}">
+        <div>
+          ${view === 'photo' ? `<div class="ph-last feed feed-${last ? last.kind : 'neutral'}${last?.severe ? ' severe' : ''}" aria-hidden="true">${esc(last ? last.text : drill.brief)}</div>` : ''}
+          ${view === 'photo'
+            ? `<div data-slot="photo">${photoHtml({ deck, zoom, mode: 'drill', state: engine.state, lights: engine.lights, flash, ok: okFlash, hinted })}</div>`
+            : `<div class="ckp-wrap" data-slot="ckp">${cockpitHtml(c)}</div>`}
+        </div>
+        <aside class="panel ckp-side-info">${sideHtml()}</aside>
       </div>`;
-    wireControls($('[data-slot=ckp]', main), c, act);
+    $$('[data-view]', main).forEach(b => b.addEventListener('click', e => { e.stopPropagation(); view = b.dataset.view; saveView(view); flash = okFlash = hinted = null; draw(); }));
+    if (view === 'photo') {
+      const ph = bindPhoto($('[data-slot=photo]', main), {
+        zoom,
+        onDeck: d => { if (d !== deck) { deck = d; zoom = 1; draw(); } },
+        onZoom: (zz, cc) => { zoom = zz; centreOn = cc; draw(); },
+        onSpot
+      });
+      if (centreOn) { ph.centre(centreOn.cx, centreOn.cy); centreOn = null; }
+      else if (scroll) { const v = $('.ph-view', main); v.scrollLeft = scroll[0]; v.scrollTop = scroll[1]; }
+    } else {
+      wireControls($('[data-slot=ckp]', main), c, act);
+    }
     $('[data-act=hint]', main)?.addEventListener('click', hint);
     $('[data-act=restart]', main)?.addEventListener('click', restart);
     if (engine.done) showResult();
@@ -301,7 +442,7 @@ export function cockpitDrillView(main, { store, params }) {
 
   function restart() {
     engine = createDrill(drill, CONTROLS);
-    started = 0; feed = []; valveClosed = false; recorded = false; flash = okFlash = null;
+    started = 0; feed = []; valveClosed = false; recorded = false; flash = okFlash = hinted = null; result = null;
     draw();
     setKeys(baseKeys());
   }
