@@ -466,3 +466,68 @@ main.wide { max-width: 1320px; }
 .knob-wrap { width: 92px; height: 60px; }
 .knob, .knob-marks i { top: 36px; }
 .knob-marks i b { top: -36px; }
+
+/* ── Photo cockpit ─────────────────────────────────────────────────── */
+.seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line-strong); border-radius: 11px; background: var(--bg-2); max-width: 100%; }
+.seg button { border: 0; background: transparent; color: var(--text-2); font: 600 14px/1 var(--font); padding: 9px 14px; border-radius: 8px; cursor: pointer; min-height: 38px; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--cyan-bg); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(71, 207, 230, .35); }
+.ckp-view-switch { margin: 10px 0 2px; }
+.ph { background: #05080b; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.ph-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px; flex-wrap: wrap; }
+.ph-zoom { display: flex; align-items: center; gap: 4px; }
+.ph-zoom .btn { min-width: 38px; min-height: 38px; padding: 0; font-size: 18px; }
+.ph-zoom output { font: 500 12px/1 var(--mono); color: var(--muted); min-width: 40px; text-align: center; }
+.ph-view { position: relative; aspect-ratio: var(--ratio); overflow: auto; overscroll-behavior: contain; background: #000; -webkit-overflow-scrolling: touch; }
+.ph-view:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.ph-view.panning { cursor: grabbing; }
+.ph-film { position: relative; min-width: 100%; }
+.ph-film img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+.ph-spot { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); min-width: 26px; min-height: 26px; transform: translate(-50%, -50%);
+  border: 1.5px solid rgba(71, 207, 230, .75); border-radius: 7px; background: rgba(71, 207, 230, .08); cursor: pointer; padding: 0; color: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); transition: background .15s, border-color .15s; }
+.ph-spot.info { border-style: dashed; border-color: rgba(231, 237, 244, .5); background: transparent; }
+.ph-spot:hover, .ph-spot:focus-visible { background: rgba(71, 207, 230, .22); border-color: var(--cyan); outline: none; }
+.ph-spot.sel { border: 2px solid var(--cyan); background: rgba(71, 207, 230, .2); box-shadow: 0 0 0 1px #000, 0 0 16px rgba(71, 207, 230, .6); }
+.ph-num { position: absolute; left: -1px; top: -1px; transform: translate(-40%, -40%); min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: #0a0e13; border: 1px solid var(--cyan); color: var(--cyan); font: 700 11px/18px var(--mono); }
+.ph-spot.info .ph-num { border-color: rgba(231, 237, 244, .6); color: var(--text-2); }
+.ph-spot.sel .ph-num { background: var(--cyan); color: #04212a; }
+.ph-badge { position: absolute; left: 50%; bottom: calc(100% + 3px); transform: translateX(-50%); white-space: nowrap; font: 700 10px/1 var(--mono); padding: 4px 6px; border-radius: 5px; background: rgba(5, 8, 11, .9); color: var(--green); border: 1px solid rgba(63, 214, 138, .6); pointer-events: none; }
+.ph-spot.glow-red { border-color: #ff3b30; background: rgba(255, 59, 48, .28); animation: phred 1s steps(2, start) infinite; }
+.ph-spot.glow-amber { border-color: var(--amber); background: rgba(243, 182, 63, .3); box-shadow: 0 0 14px rgba(243, 182, 63, .65); }
+@keyframes phred { 0% { box-shadow: 0 0 18px rgba(255, 59, 48, .95); } 100% { box-shadow: 0 0 4px rgba(255, 59, 48, .4); } }
+.ph-spot.flash, .ph-off.flash { animation: phbad .7s; }
+.ph-spot.okflash, .ph-off.okflash { animation: phok .8s; }
+.ph-spot.hinted, .ph-off.hinted { border: 2px solid var(--magenta); background: rgba(225, 112, 240, .25); box-shadow: 0 0 0 1px #000, 0 0 18px rgba(225, 112, 240, .8); }
+@keyframes phbad { 0%, 100% { background: transparent; } 20%, 60% { background: rgba(255, 91, 82, .65); border-color: var(--red); } }
+@keyframes phok { 0% { background: rgba(63, 214, 138, .6); border-color: var(--green); } 100% { background: rgba(71, 207, 230, .08); } }
+.ph-foot { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.ph-off-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+.ph-off { cursor: pointer; font: inherit; font-size: 13px; min-height: 32px; }
+.ph-credit { color: var(--muted); font-size: 12px; }
+.ph-credit a { color: var(--text-2); }
+.ph-crop { width: 100%; aspect-ratio: 16 / 10; border-radius: 10px; border: 1px solid var(--line-strong); background-color: #000; background-repeat: no-repeat; margin: 6px 0 4px; }
+.spot-ctls { display: grid; gap: 10px; margin-top: 8px; font-size: 14px; }
+.spot-ctls .row { margin-top: 4px; }
+.ph-lights { gap: 6px; margin: 10px 0 4px; }
+.ph-lights .annun { max-width: none; font-size: 10px; }
+.ph-instr { display: grid; gap: 6px; margin: 10px 0; background: #020304; border: 1px solid #1d242e; border-radius: 10px; padding: 6px; }
+.ph-instr svg { width: 100%; height: auto; display: block; }
+.ph-last { display: none; margin-bottom: 8px; }
+@media (max-width: 1100px) {
+  .ph-layout .ckp-side-info { order: 0; }
+  .ph-drill .ph-last { display: block; }
+  .ph-instr { grid-template-columns: 1.4fr 1fr; align-items: center; }
+}
+@media (max-width: 760px) {
+  .seg button { padding: 9px 10px; font-size: 13px; }
+  .ph-spot { min-width: 22px; min-height: 22px; }
+  .ph-num { min-width: 17px; height: 17px; font-size: 10px; line-height: 15px; }
+  .ph-instr { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .ph-spot.glow-red { animation: none; box-shadow: 0 0 12px rgba(255, 59, 48, .8); } }
+.ph-lamp { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); transform: translate(-50%, -50%); border-radius: 30%; pointer-events: none; mix-blend-mode: screen; }
+.ph-lamp.red { background: radial-gradient(circle, rgba(255, 70, 50, .95) 0%, rgba(255, 40, 30, .55) 55%, transparent 75%); animation: lamp 1s steps(2, start) infinite; }
+.ph-lamp.amber { background: radial-gradient(circle, rgba(255, 200, 60, .95) 0%, rgba(243, 160, 30, .5) 55%, transparent 75%); }
+@keyframes lamp { to { opacity: .45; } }
+@media (max-width: 1100px) { .ph-drill .ckp-side-info { order: 0; } }
+@media (prefers-reduced-motion: reduce) { .ph-lamp.red { animation: none; } }
