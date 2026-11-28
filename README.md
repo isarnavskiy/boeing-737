@@ -1,5 +1,16 @@
 # 737 Ready
 
+<p align="center">
+  <a href="https://isarnavskiy.github.io/boeing-737/"><img src=".github/media/launch.svg" width="360" alt="Запустить тренажёр 737 Ready"></a>
+</p>
+
+<p align="center">
+  <a href="https://isarnavskiy.github.io/boeing-737/#/study/all"><b>Занятие на сегодня</b></a> &nbsp;·&nbsp;
+  <a href="https://isarnavskiy.github.io/boeing-737/#/deck/memory"><b>Memory items</b></a> &nbsp;·&nbsp;
+  <a href="https://isarnavskiy.github.io/boeing-737/#/scenarios"><b>Сценарии</b></a> &nbsp;·&nbsp;
+  <a href="https://isarnavskiy.github.io/boeing-737/#/exam"><b>Пробная проверка</b></a>
+</p>
+
 Тренажёр для пилотов Boeing 737 NG. Помогает держать в рабочей памяти то, что на проверке и в кабине нужно знать без книги: ограничения и цифры, memory items QRH, манёвры и решения в нестандартных ситуациях.
 
 Работает в браузере компьютера и телефона, без регистрации и без сервера. После первого открытия работает офлайн, а прогресс хранится на устройстве.
