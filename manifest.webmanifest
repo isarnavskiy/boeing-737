@@ -1,0 +1,14 @@
+{
+  "name": "737 Ready — тренажёр пилота Boeing 737",
+  "short_name": "737 Ready",
+  "description": "Ограничения, memory items, манёвры и сценарии проверки для пилотов Boeing 737 NG.",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a0e13",
+  "theme_color": "#0a0e13",
+  "icons": [
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
