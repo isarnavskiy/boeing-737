@@ -1,0 +1,19 @@
+{
+  "name": "boeing-737-ready",
+  "version": "1.0.0",
+  "private": true,
+  "description": "737 Ready — тренажёр пилота Boeing 737 NG: ограничения, memory items, манёвры и сценарии проверки",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8737",
+    "test": "node --test tests/unit/*.test.js",
+    "test:e2e": "node --test tests/e2e/*.test.js",
+    "test:all": "npm test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
